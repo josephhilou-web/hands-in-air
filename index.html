@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<title>ידיים באוויר</title>
+<meta name="description" content="מיתרים, חלון היעלמות ורנטגן שתולים באוויר עם הידיים, מול המצלמה.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Karantina:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #ffffff;
+    --soft: #c3c6d6;
+    --string-yellow: #ffe066;
+    --string-pink: #ff7ad9;
+    --string-cyan: #66e6ff;
+    --panel: rgba(0, 0, 0, .74);
+    --line: rgba(255, 255, 255, .32);
+    --ui: "Assistant", "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+    --display: "Karantina", "Assistant", "Arial Hebrew", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    --edge: clamp(12px, 2.4vw, 28px);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #000; }
+  body { color: var(--ink); font-family: var(--ui); -webkit-font-smoothing: antialiased; }
+  [hidden] { display: none !important; }
+
+  #stage { position: fixed; inset: 0; overflow: hidden; background: #000; user-select: none; -webkit-user-select: none; }
+  #video, #shade, #canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #video { object-fit: cover; transform: scaleX(-1); visibility: hidden; }
+  #shade { background: rgba(0, 0, 0, .3); pointer-events: none; }
+  body[data-mode="camera"] #video { visibility: visible; }
+  #canvas { touch-action: none; }
+  body[data-mode="demo"] #canvas { cursor: crosshair; }
+
+  /* ---------- start screen ---------- */
+  #intro {
+    position: absolute; inset: 0; pointer-events: none;
+    display: flex; align-items: center; justify-content: flex-start;
+    padding: max(var(--edge), env(safe-area-inset-top)) clamp(20px, 6vw, 96px) max(var(--edge), env(safe-area-inset-bottom));
+  }
+  #intro > div { pointer-events: auto; width: min(460px, 44vw); }
+  h1 {
+    font-family: var(--display); font-weight: 700;
+    font-size: clamp(84px, min(13vw, 25vh), 190px); line-height: .78;
+    margin-bottom: clamp(18px, 3.4vh, 34px);
+  }
+  #intro p { font-size: clamp(18px, 1.5vw, 21px); line-height: 1.5; max-width: 25em; text-wrap: pretty; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: clamp(20px, 3.6vh, 34px) 0 clamp(14px, 2.4vh, 24px); }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+  button:focus-visible { outline: 3px solid var(--string-cyan); outline-offset: 3px; }
+  .start { background: #fff; color: #000; font-weight: 700; font-size: 19px; padding: 14px 26px; border-radius: 6px; }
+  .start:hover { background: var(--string-yellow); }
+  .start[aria-busy="true"] { background: #33353f; color: #fff; cursor: progress; }
+  .alt { font-weight: 600; font-size: 18px; padding: 12px 2px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: var(--string-pink); }
+  .alt:hover { text-decoration-color: #fff; }
+  #intro .more { margin-top: 10px; }
+  #intro .private { font-size: 16px; color: var(--soft); }
+  #intro .error { font-size: 17px; line-height: 1.5; padding: 2px 14px 2px 0; border-right: 4px solid #ff5a52; margin-top: 18px; }
+
+  /* ---------- playing ---------- */
+  #hint {
+    position: absolute; top: max(calc(var(--edge) + 4px), env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    width: max-content; max-width: calc(100vw - 32px); text-align: center; pointer-events: none;
+    font-size: clamp(19px, 2.1vw, 26px); font-weight: 700; line-height: 1.3; text-wrap: balance;
+    text-shadow: 0 0 3px #000, 0 1px 14px #000, 0 0 30px #000;
+  }
+  #hud {
+    position: absolute; right: var(--edge); bottom: max(var(--edge), env(safe-area-inset-bottom));
+    direction: ltr; text-align: left; pointer-events: none;
+    width: 348px; background: var(--panel); border: 1px solid var(--line);
+    font: 12px/1.55 var(--mono); font-variant-numeric: tabular-nums;
+  }
+  #hud div { white-space: pre; }
+  #hud-head { padding: 5px 10px; border-bottom: 1px solid var(--line); }
+  #hud-stats { padding: 6px 10px 2px; color: #ffe27a; }
+  #hud-log { padding: 0 10px 7px; height: calc(9 * 1.55em + 9px); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+  #hud-log div { overflow: hidden; text-overflow: ellipsis; flex: none; }
+  .k-pinch { color: #8fdcff; } .k-tip { color: #a3a6b3; } .k-sys { color: #fff; }
+
+  #dock {
+    position: absolute; left: var(--edge); bottom: max(var(--edge), env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  }
+  #controls, #tools { display: flex; background: var(--panel); border: 1px solid var(--line); }
+  #tools button {
+    flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 9px;
+    min-height: 50px; padding: 8px 12px; font-size: 16px; font-weight: 700; line-height: 1.1;
+  }
+  #tools button + button { border-right: 1px solid var(--line); }
+  #tools button:hover { background: rgba(255, 255, 255, .14); }
+  #tools button[aria-checked="true"] { background: var(--string-yellow); color: #000; }
+  #tools button:focus-visible { outline-offset: -4px; }
+  #btn-reshoot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); font-size: 15px; font-weight: 600; min-height: 44px; padding: 8px 16px; }
+  #btn-reshoot:hover { background: #26272e; }
+
+  #room {
+    position: absolute; inset: 0; margin: auto; width: min(400px, calc(100vw - 32px)); height: max-content;
+    background: rgba(0, 0, 0, .86); border: 1px solid var(--line); padding: 24px; text-align: right;
+  }
+  #room p { font-size: 19px; line-height: 1.45; margin-bottom: 20px; text-wrap: pretty; }
+  #count {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;
+    font-size: clamp(24px, 3vw, 34px); font-weight: 700; text-shadow: 0 0 4px #000, 0 2px 24px #000;
+  }
+  #count b { font-family: var(--display); font-size: min(46vh, 60vw); line-height: .85; }
+  .wave, .cross { display: inline; } #btn-mute[aria-pressed="true"] .wave, #btn-mute[aria-pressed="false"] .cross { display: none; }
+  #controls button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    min-width: 82px; min-height: 62px; padding: 8px 10px; font-size: 14px; font-weight: 600; line-height: 1.1;
+  }
+  #controls button + button { border-right: 1px solid var(--line); }
+  #controls button:focus-visible { outline-offset: -4px; }
+  #controls button:hover:not(:disabled) { background: rgba(255, 255, 255, .14); }
+  #controls button:disabled { color: #8b8e9b; cursor: default; }
+  #controls button[aria-pressed="true"] { background: #fff; color: #000; }
+  #controls svg, #tools svg { flex: none; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  @media (max-width: 860px) {
+    #hud { bottom: auto; right: auto; left: 8px; top: max(8px, env(safe-area-inset-top)); width: auto; min-width: 262px; font-size: 10px; }
+    #hud-head { padding: 3px 7px; } #hud-stats { padding: 3px 7px 0; }
+    #hud-log { padding: 0 7px 4px; height: calc(4 * 1.55em + 4px); }
+    #hint { top: calc(max(8px, env(safe-area-inset-top)) + 122px); }
+    #dock { left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); gap: 6px; }
+    #tools button { padding: 6px 4px; font-size: 15px; gap: 6px; min-height: 48px; }
+    #controls button { flex: 1 1 0; min-width: 0; padding: 7px 3px; font-size: 13px; min-height: 58px; }
+  }
+  @media (max-width: 860px) and (orientation: portrait) {
+    #intro { align-items: flex-end; }
+    #intro > div { width: 100%; max-width: 520px; }
+    h1 { font-size: clamp(72px, min(27vw, 17vh), 150px); }
+  }
+  @media (max-height: 480px) {
+    h1 { font-size: 64px; margin-bottom: 10px; }
+    #intro p { font-size: 16px; } #intro .private { font-size: 14px; }
+    .actions { margin: 10px 0; } .start { padding: 10px 20px; font-size: 17px; }
+    #dock { right: auto; }
+    #controls button { min-height: 46px; min-width: 62px; } #controls svg { display: none; } #tools button { min-height: 44px; }
+    #hint { top: 10px; left: auto; right: 12px; transform: none; max-width: calc(100vw - 300px); font-size: 17px; }
+  }
+</style>
+</head>
+<body data-mode="intro">
+<main id="stage">
+  <video id="video" playsinline muted aria-hidden="true"></video>
+  <div id="shade"></div>
+  <canvas id="canvas" aria-label="במת הנגינה"></canvas>
+
+  <section id="intro">
+    <div>
+      <h1>ידיים באוויר</h1>
+      <p>צבוט כדי ליצור מיתר, שחרר כדי לקבע אותו באוויר, העבר אצבע דרכו כדי לפרוט.</p>
+      <p class="more">אותה צביטה פותחת גם חלון שמעלים אותך, וגם מסגרת רנטגן שרואה עצמות.</p>
+      <div class="actions">
+        <button class="start" id="btn-start" type="button">הפעל מצלמה וצליל</button>
+        <button class="alt" id="btn-demo" type="button">נגן בלי מצלמה</button>
+      </div>
+      <p class="private">הווידאו לא יוצא מהמכשיר. זיהוי הידיים רץ כולו בדפדפן.</p>
+      <p class="error" id="error" role="alert" hidden></p>
+    </div>
+  </section>
+
+  <p id="hint" role="status" hidden></p>
+
+  <div id="hud" aria-hidden="true" hidden>
+    <div id="hud-head"></div>
+    <div id="hud-stats"></div>
+    <div id="hud-log"></div>
+  </div>
+
+  <div id="room" hidden>
+    <p>חלון היעלמות צריך צילום של החדר בלעדיך. קבע את המצלמה במקום, לחץ, וצא מהפריים.</p>
+    <button class="start" id="btn-shoot" type="button">צלם בעוד 5 שניות</button>
+  </div>
+  <div id="count" role="status" hidden><b></b><span>צא מהפריים</span></div>
+
+  <div id="dock" hidden>
+  <button id="btn-reshoot" type="button" hidden>צלם את החדר מחדש</button>
+  <div id="tools" role="radiogroup" aria-label="מה הצביטה יוצרת">
+    <button type="button" role="radio" data-tool="string" aria-checked="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="17" r="2.300"/><circle cx="19" cy="7" r="2.300"/><path d="M7 15.600 17 8.400"/></svg>מיתר</button>
+    <button type="button" role="radio" data-tool="window" aria-checked="false"><svg viewBox="0 0 24 24"><path stroke-dasharray="3.500 3" d="M5 5 19 4l1 15-15 1z"/></svg>היעלמות</button>
+    <button type="button" role="radio" data-tool="xray" aria-checked="false"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9.500 14.500l5-5M8.200 13.400a1.500 1.500 0 1 0 2.400 2.400M15.800 10.600a1.500 1.500 0 1 0-2.400-2.400"/></svg>רנטגן</button>
+  </div>
+  <nav id="controls" aria-label="פקדים">
+    <button id="btn-clear" type="button"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg><span>נקה הכול</span></button>
+    <button id="btn-undo" type="button"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></svg><span>בטל אחרון</span></button>
+    <button id="btn-mute" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="cross" d="M17 9l4 6M21 9l-4 6"/></svg><span>השתק</span></button>
+    <button id="btn-skel" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 21 7 12M12 21l1-11M12 21l6-8M7 12 5 6M13 10V3M18 13l2-6"/></svg><span>הסתר שלד</span></button>
+    <button id="btn-stop" type="button"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/></svg><span id="stop-label">עצור מצלמה</span></button>
+  </nav>
+  </div>
+</main>
+
+<script>
+"use strict";
+/* =====================================================================
+   Coordinates: everything is stored in normalized STAGE space (0..1 of the
+   visible screen, already mirrored). Pixels are derived only for geometry
+   and drawing, so a fixed string survives resizes and never follows a hand.
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+
+const CDN = {
+  hands: "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/",
+  camera: "https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/",
+  face: "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/"
+};
+const MAX = { string: 8, window: 3, xray: 3 };
+const PINCH_ON = 0.25, PINCH_OFF = 0.38;     // thumb-index gap / hand size, with hysteresis
+const COOLDOWN = 150;                        // ms, per string
+const GRACE_HAND = 600, GRACE_POINTER = 250; // ms, creator cannot pluck its new string
+const HAND_LOST = 350;                       // ms without the hand before a held pinch is dropped
+const MIN_LEN = 0.06;                        // shortest string, in units of sqrt(W*H)
+const COLORS = ["#ffffff", "#ffe066", "#ff7ad9", "#66e6ff", "#ffa04d", "#b18cff", "#8dff9e", "#6f9bff"];
+const TIPS = [4, 8, 12, 16, 20];
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+               [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+let W = 1, H = 1, S = 1, DPR = 1;            // S = sqrt(W*H): the unit for lengths and speeds
+let mode = "intro";                          // intro | camera | demo
+let tool = "string";                         // what a pinch creates: string | window | xray
+let showSkeleton = true;
+let everPlucked = false;
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const mix = (a, b, k) => a + (b - a) * k;
+const pxDist = (a, b) => Math.hypot((a.x - b.x) * W, (a.y - b.y) * H);
+
+/* ---------- pitch: same law as a real string, f ~ 1/length ---------- */
+const PENTA = new Set([9, 0, 2, 4, 7]);      // A minor pentatonic: A C D E G
+const NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const SCALE = []; for (let m = 45; m <= 84; m++) if (PENTA.has(m % 12)) SCALE.push(m); // A2..C6
+const noteName = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+function noteFor(a, b) {
+  const len = Math.max(pxDist(a, b) / S, 1e-3);
+  const m = 45 + 12 * Math.log2(0.95 / len); // halve the string, go up an octave
+  return SCALE.reduce((best, n) => Math.abs(n - m) < Math.abs(best - m) ? n : best);
+}
+
+/* =====================================================================
+   SOUND: Karplus-Strong
+   ===================================================================== */
+const synth = {
+  ac: null, out: null, muted: false, cache: new Map(),
+
+  unlock() { // must be called from a user gesture
+    if (!this.ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+      const ac = this.ac = new AC({ latencyHint: "interactive" });
+      this.out = ac.createGain();
+      this.out.gain.value = this.muted ? 0 : 0.9;
+      const limiter = ac.createDynamicsCompressor();
+      limiter.threshold.value = -12; limiter.ratio.value = 6; limiter.attack.value = 0.002; limiter.release.value = 0.18;
+      this.out.connect(limiter).connect(ac.destination);
+      // small generated room, so notes hang in the air a little
+      const n = Math.floor(ac.sampleRate * 1.5), ir = ac.createBuffer(2, n, ac.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const d = ir.getChannelData(c); let lp = 0;
+        for (let i = 0; i < n; i++) { lp += 0.35 * ((Math.random() * 2 - 1) - lp); d[i] = lp * Math.pow(1 - i / n, 3); }
+      }
+      const room = ac.createConvolver(); room.buffer = ir;
+      this.send = ac.createGain(); this.send.gain.value = 0.22;
+      this.send.connect(room).connect(this.out);
+    }
+    if (this.ac.state !== "running") this.ac.resume().catch(() => {});
+  },
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.ac) this.out.gain.setTargetAtTime(m ? 0 : 0.9, this.ac.currentTime, 0.015);
+  },
+
+  /* Noise burst circulating in a delay line. Loop delay = ring length
+     + 0.5 (two-point average) + fractional allpass, so it is in tune. */
+  render(midi, sr) {
+    const f = 440 * Math.pow(2, (midi - 69) / 12), period = sr / f;
+    let D = Math.floor(period - 0.5), frac = period - 0.5 - D;
+    if (frac < 0.1) { D--; frac++; }
+    const C = (1 - frac) / (1 + frac);
+    const t60 = clamp(4.2 - (midi - 45) * 0.055, 1.8, 4.2);
+    const rho = Math.pow(10, -3 / (f * t60));
+    const total = Math.floor(sr * Math.min(t60, 3.4));
+    const ring = new Float32Array(D), data = new Float32Array(total);
+    let mean = 0, lp = 0;
+    for (let i = 0; i < D; i++) { lp += 0.72 * ((Math.random() * 2 - 1) - lp); ring[i] = lp; mean += lp; }
+    mean /= D;
+    for (let i = 0; i < D; i++) ring[i] -= mean;
+    let prev = 0, apx = 0, apy = 0, peak = 0;
+    for (let n = 0, i = 0; n < total; n++) {
+      const x = ring[i], avg = 0.5 * (x + prev); prev = x;
+      const y = C * avg + apx - C * apy; apx = avg; apy = y;
+      ring[i] = rho * y; data[n] = x;
+      if (x > peak) peak = x; else if (-x > peak) peak = -x;
+      if (++i === D) i = 0;
+    }
+    const fade = Math.floor(sr * 0.12), g = 0.8 / (peak || 1);
+    for (let n = 0; n < total; n++) data[n] *= n > total - fade ? g * (total - n) / fade : g;
+    return data;
+  },
+
+  prepare(midi) { // rendered when the string is created, so a pluck never waits
+    if (!this.ac) return null;
+    let b = this.cache.get(midi);
+    if (!b) {
+      const data = this.render(midi, this.ac.sampleRate);
+      b = this.ac.createBuffer(1, data.length, this.ac.sampleRate);
+      b.getChannelData(0).set(data);
+      this.cache.set(midi, b);
+    }
+    return b;
+  },
+
+  pluck(str, vel, x, u) {
+    if (!this.ac) return;
+    const ac = this.ac, now = ac.currentTime, src = ac.createBufferSource();
+    src.buffer = this.prepare(str.midi);
+    const tone = ac.createBiquadFilter(); tone.type = "lowpass"; tone.Q.value = 0.3;
+    tone.frequency.value = Math.min(700 + 10500 * Math.pow(vel, 1.6), ac.sampleRate * 0.45); // harder = brighter
+    const gain = ac.createGain(); gain.gain.value = 0.16 + 0.72 * vel;
+    // plucking near an end is thinner than in the middle: comb at the pluck position
+    const f = 440 * Math.pow(2, (str.midi - 69) / 12);
+    const comb = ac.createDelay(0.05), cg = ac.createGain();
+    comb.delayTime.value = clamp(Math.min(u, 1 - u), 0.06, 0.5) / f; cg.gain.value = -0.45;
+    src.connect(tone); tone.connect(gain); tone.connect(comb); comb.connect(cg); cg.connect(gain);
+    let tail = gain;
+    if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp((x - 0.5) * 1.3, -0.7, 0.7); gain.connect(p); tail = p; }
+    tail.connect(this.out); tail.connect(this.send);
+    if (str.voice) str.voice.gain.setTargetAtTime(0, now, 0.02); // the same string cannot ring twice
+    str.voice = gain;
+    src.onended = () => { tail.disconnect(); if (str.voice === gain) str.voice = null; };
+    src.start(now);
+  }
+};
+
+/* =====================================================================
+   WORLD: everything fixed in the air. "user" is the real one; "ghost" belongs to the
+   silent hand that performs on the start screen with the same code.
+   ===================================================================== */
+const makeWorld = ghost => ({ ghost, strings: [], windows: [], frames: [], sparks: [] });
+const listOf = (world, kind) => kind === "string" ? world.strings : kind === "window" ? world.windows : world.frames;
+let seq = 0; // creation order across all kinds, for undo
+const user = makeWorld(false), ghost = makeWorld(true);
+
+function addString(world, a, b, owner, grace, t) {
+  const used = new Set(world.strings.map(s => s.color));
+  const str = {
+    a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, // copies: nothing else holds a reference
+    midi: noteFor(a, b), color: COLORS.find(c => !used.has(c)) || COLORS[0],
+    owner, graceUntil: t + grace, last: -1e9, vib: null, seq: ++seq, near: new Set(), born: t, voice: null
+  };
+  world.strings.push(str);
+  if (!world.ghost) { synth.prepare(str.midi); syncUI(); }
+  return str;
+}
+const nextColor = world => { const used = new Set(world.strings.map(s => s.color)); return COLORS.find(c => !used.has(c)) || COLORS[0]; };
+
+/* Proper segment-segment intersection in pixels. A side of exactly 0 counts
+   as positive, so a path that stops on the string is counted once, not twice. */
+function crossing(p, q, str) {
+  const ax = str.a.x * W, ay = str.a.y * H, dx = str.b.x * W - ax, dy = str.b.y * H - ay;
+  const px = p.x * W, py = p.y * H, rx = q.x * W - px, ry = q.y * H - py;
+  const s0 = dx * (py - ay) - dy * (px - ax), s1 = dx * (py + ry - ay) - dy * (px + rx - ax);
+  if ((s0 >= 0) === (s1 >= 0)) return null;
+  const k = s0 / (s0 - s1), cx = px + rx * k, cy = py + ry * k;
+  const u = ((cx - ax) * dx + (cy - ay) * dy) / (dx * dx + dy * dy);
+  return u < 0 || u > 1 ? null : { x: cx / W, y: cy / H, u, side: s1 >= 0 ? 1 : -1 };
+}
+function distToString(p, str) {
+  const ax = str.a.x * W, ay = str.a.y * H, dx = str.b.x * W - ax, dy = str.b.y * H - ay;
+  const px = p.x * W - ax, py = p.y * H - ay, u = clamp((px * dx + py * dy) / (dx * dx + dy * dy), 0, 1);
+  return Math.hypot(px - dx * u, py - dy * u);
+}
+
+/* One fingertip moved p -> q during dt seconds. Returns how many strings it plucked. */
+function sweep(world, owner, tip, p, q, dt, t) {
+  const key = owner + ":" + tip, clear = 0.008 * S;
+  let hits = 0;
+  for (const str of world.strings) {
+    // a finger resting on a string must leave it before it can pluck it again
+    if (str.near.has(key)) { if (distToString(q, str) > clear) str.near.delete(key); else continue; }
+    const c = crossing(p, q, str);
+    if (!c) continue;
+    if (distToString(q, str) <= clear) str.near.add(key);
+    if (owner === str.owner && t < str.graceUntil) continue;
+    if (t - str.last < COOLDOWN) continue;
+    const pxs = pxDist(p, q) / Math.max(dt, 0.004);
+    pluck(world, str, c, pxs, t);
+    hits++;
+  }
+  return hits;
+}
+
+function pluck(world, str, c, pxs, t) {
+  const vel = clamp(0.18 + 0.82 * Math.pow(pxs / S / 2.6, 0.65), 0.18, 1);
+  str.last = t;
+  str.vib = { t, vel, u: c.u, side: c.side };
+  const n = 10 + Math.round(vel * 22);
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * 6.283, sp = S * (0.05 + Math.random() * 0.3) * (0.5 + vel);
+    world.sparks.push({ x: c.x * W, y: c.y * H, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t, life: 260 + Math.random() * 420, c: i % 3 ? "#ffffff" : str.color });
+  }
+  if (world.sparks.length > 260) world.sparks.splice(0, world.sparks.length - 260);
+  if (world.ghost) return;
+  synth.pluck(str, vel, c.x, c.u);
+  log("flick " + Math.round(pxs) + " px/s -> play " + noteName(str.midi), str.color);
+  if (!everPlucked) { everPlucked = true; syncHint(); }
+}
+
+/* ---------- pinch life cycle, shared by hands, pointers and all tools ---------- */
+const FULL = { string: "יש כבר 8 מיתרים. בטל את האחרון או נקה הכול כדי להוסיף.", window: "יש כבר 3 חלונות. בטל את האחרון כדי להוסיף.", xray: "יש כבר 3 מסגרות. בטל את האחרונה כדי להוסיף." };
+function beginPinch(world, agent, at) {
+  const kind = agent.kind = world.ghost ? agent.next : tool, full = listOf(world, kind).length >= MAX[kind];
+  agent.pinched = true; agent.point = { x: at.x, y: at.y }; agent.path = [agent.point];
+  agent.anchor = full || (kind === "window" && !room.ready) || room.counting ? null : { x: at.x, y: at.y };
+  if (world.ghost) return;
+  if (full) { log(kind + "s " + MAX[kind] + "/" + MAX[kind] + " -> undo or clear first", "k-sys"); notify(FULL[kind]); }
+  syncHint();
+}
+function movePinch(agent, at) {
+  agent.point = { x: at.x, y: at.y };
+  if (agent.kind === "window" && pxDist(at, agent.path[agent.path.length - 1]) > 5) agent.path.push(agent.point);
+}
+function dropPinch(world, agent, why) {
+  const had = agent.pinched && agent.anchor;
+  agent.pinched = false; agent.anchor = null;
+  if (had && why && !world.ghost) log(why, "k-sys");
+  if (!world.ghost) syncHint();
+}
+function releasePinch(world, agent, grace, t) {
+  const a = agent.anchor, b = agent.point, kind = agent.kind, list = listOf(world, kind);
+  agent.pinched = false; agent.anchor = null;
+  if (a && list.length < MAX[kind]) { // two hands can be pinching for the last slot
+    let made = null;
+    if (kind === "string") { if (pxDist(a, b) / S >= MIN_LEN) made = addString(world, a, b, agent.id, grace, t); }
+    else if (kind === "window") { const quad = fitQuad(agent.path); if (quad) list.push(made = { quad, seq: ++seq, t }); }
+    else { const quad = cornersToQuad(a, b); if (quad) list.push(made = { quad, seq: ++seq, t }); }
+    if (!world.ghost) {
+      log(made ? "let it go -> " + NAMED[kind] + " #" + list.length + " fixed" + (kind === "string" ? ", " + noteName(made.midi) : "") : "let it go -> too small, nothing made", "k-pinch");
+      if (made && kind !== "string" && list.length === 1) notify(kind === "window" ? "עבור מאחורי החלון כדי להיעלם" : "הכנס יד או פנים למסגרת");
+      syncUI();
+    }
+  }
+  if (!world.ghost) syncHint();
+}
+const NAMED = { string: "string", window: "window", xray: "x-ray" };
+
+/* Opposite corners -> rectangle, or null when it is too small to be meant. */
+function cornersToQuad(a, b) {
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+  if ((x1 - x0) * W < 0.07 * S || (y1 - y0) * H < 0.07 * S) return null;
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+}
+/* A shaky finger loop -> clean four-sided window: convex hull, then drop the
+   corner that matters least until four are left. A plain diagonal drag has
+   almost no area, so it is read as corner to corner. */
+function fitQuad(path) {
+  const pts = path.map(p => [p.x * W, p.y * H]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const tri = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const half = list => { const h = []; for (const p of list) { while (h.length > 1 && tri(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  const hull = pts.length > 2 ? [...half(pts), ...half(pts.slice().reverse())] : pts;
+  let area = 0; hull.forEach((p, i) => { const q = hull[(i + 1) % hull.length]; area += (p[0] * q[1] - q[0] * p[1]) / 2; });
+  const xs = hull.map(p => p[0]), ys = hull.map(p => p[1]);
+  const box = (Math.max(...xs) - Math.min(...xs)) ** 2 + (Math.max(...ys) - Math.min(...ys)) ** 2;
+  if (hull.length < 3 || Math.abs(area) < box * 0.12) return cornersToQuad(path[0], path[path.length - 1]);
+  if (Math.abs(area) < (0.1 * S) ** 2) return null;
+  while (hull.length > 4) {
+    let worst = 0, min = Infinity;
+    hull.forEach((p, i) => { const k = Math.abs(tri(hull[(i + hull.length - 1) % hull.length], p, hull[(i + 1) % hull.length])); if (k < min) { min = k; worst = i; } });
+    hull.splice(worst, 1);
+  }
+  return hull.map(p => ({ x: p[0] / W, y: p[1] / H }));
+}
+
+/* =====================================================================
+   HANDS
+   ===================================================================== */
+const makeHand = id => ({ id, lm: null, t: -1e9, gap: 1, pinched: false, anchor: null, point: null, open: 0, kind: "string", next: "string", path: [] });
+const hands = [makeHand("h0"), makeHand("h1")];
+const ghostHand = makeHand("g0");
+
+function updateHand(world, h, raw, t, sweepTips) {
+  const dt = (t - h.t) / 1000, fresh = !h.lm || dt > 0.2 || dt <= 0;
+  const prev = fresh ? null : TIPS.map(i => h.lm[i]);
+  // light lerp: still points are steadied, fast points pass straight through (no lag)
+  h.lm = fresh ? raw.map(p => ({ x: p.x, y: p.y })) : raw.map((p, i) => {
+    const o = h.lm[i], k = clamp(0.4 + 1.3 * pxDist(p, o) / S / dt, 0.4, 1);
+    return { x: mix(o.x, p.x, k), y: mix(o.y, p.y, k) };
+  });
+  h.t = t;
+  const lm = h.lm, size = Math.max(pxDist(lm[0], lm[9]), 1.35 * pxDist(lm[5], lm[17]), 1);
+  h.gap = pxDist(lm[4], lm[8]) / size;
+  const at = { x: (lm[4].x + lm[8].x) / 2, y: (lm[4].y + lm[8].y) / 2 };
+
+  if (!h.pinched) {
+    if (h.gap < PINCH_ON) {
+      h.open = 0;
+      if (!world.ghost) log("fingers touch, gap " + h.gap.toFixed(2) + " -> pinch", "k-pinch");
+      beginPinch(world, h, at);
+    }
+  } else if (h.gap <= PINCH_OFF) { h.open = 0; movePinch(h, at); }
+  else if (++h.open >= 2 || h.gap > 0.6) releasePinch(world, h, GRACE_HAND, t); // one noisy frame is not a release
+
+  if (prev) TIPS.forEach((i, n) => { if (!sweepTips || sweepTips.includes(i)) sweep(world, h.id, i, prev[n], lm[i], dt, t); });
+}
+
+/* MediaPipe may reorder hands between frames, so match by position. */
+function assignHands(list, t) {
+  const live = hands.map(h => h.lm && t - h.t < HAND_LOST);
+  const cost = (raw, i) => live[i] ? pxDist(raw[9], hands[i].lm[9]) / S : 0.6;
+  if (list.length === 2) {
+    let d = 0; for (let i = 0; i < 21; i++) d += pxDist(list[0][i], list[1][i]);
+    if (d / 21 / S < 0.025) list = [list[0]]; // the same hand reported twice
+  }
+  if (list.length === 1) return [[cost(list[0], 0) <= cost(list[0], 1) ? 0 : 1, list[0]]];
+  if (list.length === 2) {
+    const straight = cost(list[0], 0) + cost(list[1], 1) <= cost(list[0], 1) + cost(list[1], 0);
+    return straight ? [[0, list[0]], [1, list[1]]] : [[1, list[0]], [0, list[1]]];
+  }
+  return [];
+}
+
+/* Camera space -> stage space: mirror, then undo the object-fit: cover crop. */
+function toStage(lms) {
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480, k = Math.max(W / vw, H / vh);
+  const ox = (W - vw * k) / 2, oy = (H - vh * k) / 2;
+  return lms.map(p => ({ x: ((1 - p.x) * vw * k + ox) / W, y: (p.y * vh * k + oy) / H }));
+}
+
+const track = { sentAt: 0, ms: 0, fps: 0, last: 0, ready: false, tipAt: 0 };
+function onResults(res) {
+  if (mode !== "camera") return;
+  const now = performance.now();
+  track.ms = track.ready ? mix(track.ms, now - track.sentAt, 0.2) : now - track.sentAt;
+  if (track.last) { const f = 1000 / Math.max(now - track.last, 1); track.fps = track.fps ? mix(track.fps, f, 0.1) : f; }
+  track.last = now;
+  if (!track.ready) { track.ready = true; track.ms = 0; track.fps = 0; track.last = 0; log("hand model ready", "k-sys"); syncUI(); }
+  for (const [i, raw] of assignHands((res.multiHandLandmarks || []).map(toStage), track.sentAt)) {
+    updateHand(user, hands[i], raw, track.sentAt);
+  }
+  const h = hands.find(h => h.lm && h.t === track.sentAt);
+  if (h && now - track.tipAt > 1100) {
+    track.tipAt = now;
+    log("index tip " + h.lm[8].x.toFixed(3) + ", " + h.lm[8].y.toFixed(3), "k-tip");
+  }
+}
+const visible = (h, t) => h.lm && t - h.t < 160;
+function expireHands(t) {
+  for (const h of hands) if (h.lm && t - h.t > HAND_LOST) { dropPinch(user, h, "hand lost -> pinch dropped"); h.lm = null; }
+}
+
+/* =====================================================================
+   FACE: loaded only once the x-ray tool is used, for the skull
+   ===================================================================== */
+const face = { net: null, loading: null, lm: null, t: -1e9, turn: 0 };
+function loadFace() {
+  return face.loading || (face.loading = (async () => {
+    await (window.FaceMesh || loadScript(CDN.face + "face_mesh.js"));
+    const net = new window.FaceMesh({ locateFile: f => CDN.face + f });
+    net.setOptions({ maxNumFaces: 1, refineLandmarks: false, selfieMode: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    net.onResults(res => {
+      const found = res.multiFaceLandmarks && res.multiFaceLandmarks[0];
+      if (!found || mode !== "camera") return;
+      const now = performance.now(), raw = toStage(found), dt = (now - face.t) / 1000;
+      face.lm = !face.lm || dt > 0.3 ? raw : raw.map((p, i) => {
+        const o = face.lm[i], k = clamp(0.45 + 1.5 * pxDist(p, o) / S / dt, 0.45, 1);
+        return { x: mix(o.x, p.x, k), y: mix(o.y, p.y, k) };
+      });
+      face.t = now;
+    });
+    await net.initialize();
+    face.net = net; log("face model ready", "k-sys");
+  })().catch(e => { console.warn(e); face.loading = null; log("face model failed, hands only", "k-sys"); notify("זיהוי הפנים לא נטען. הרנטגן יראה רק ידיים."); }));
+}
+const faceSeen = t => face.lm && t - face.t < 220;
+
+/* =====================================================================
+   ROOM: one shot of the empty room, kept in memory only. A window shows
+   it instead of the live picture, so whoever is behind it disappears.
+   ===================================================================== */
+const room = { ready: false, counting: false, shot: document.createElement("canvas"), gain: 1, at: 0, ref: null };
+const probe = document.createElement("canvas"); probe.width = 32; probe.height = 18;
+const probeCtx = probe.getContext("2d", { willReadFrequently: true });
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+function sample(src) { probeCtx.drawImage(src, 0, 0, 32, 18); return probeCtx.getImageData(0, 0, 32, 18).data; }
+
+async function shootRoom() {
+  if (room.counting || mode !== "camera") return;
+  const mine = session, box = $("count"), digit = box.querySelector("b"), stop = () => mine !== session || mode !== "camera";
+  room.counting = true; syncUI();
+  for (const h of hands) dropPinch(user, h);
+  box.hidden = false;
+  for (let n = 5; n > 0; n--) { digit.textContent = n; await wait(1000); if (stop()) { box.hidden = true; return; } }
+  box.hidden = true;
+  const c = room.shot, vw = c.width = video.videoWidth, vh = c.height = video.videoHeight, g = c.getContext("2d");
+  for (let i = 0; i < 10; i++) { g.globalAlpha = 1 / (i + 1); g.drawImage(video, 0, 0, vw, vh); await wait(40); if (stop()) return; } // average out sensor noise
+  room.ref = sample(c); room.gain = 1; room.ready = true; room.counting = false;
+  log("empty room saved, in memory only", "k-sys");
+  syncUI(); notify("החדר צולם. חזור, צבוט וצייר חלון באוויר.");
+}
+/* Auto exposure shifts when a person walks in. Uncovered wall all changes by
+   the same ratio, while a person scatters it, so the tightest cluster of
+   brightness ratios is the exposure change, even if most of the room is hidden. */
+function matchExposure(t) {
+  if (t - room.at < 300 || video.readyState < 2) return;
+  room.at = t;
+  const d = sample(video), q = room.ref, ratios = [];
+  for (let i = 0; i < d.length; i += 4) { const b = q[i] + q[i + 1] + q[i + 2]; if (b > 45) ratios.push((d[i] + d[i + 1] + d[i + 2]) / b); }
+  const n = ratios.length, span = Math.floor(n * 0.22);
+  if (n < 60) return;
+  ratios.sort((a, b) => a - b);
+  let best = 0;
+  for (let i = 1; i + span < n; i++) if (ratios[i + span] / ratios[i] < ratios[best + span] / ratios[best]) best = i;
+  const g = ratios[best + (span >> 1)];
+  if (g > 0.6 && g < 1.4) room.gain = mix(room.gain, g, 0.35);
+}
+
+/* =====================================================================
+   CAMERA
+   ===================================================================== */
+let session = 0, camera = null, detector = null;
+const loadScript = src => new Promise((ok, no) => {
+  const s = document.createElement("script");
+  s.src = src; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("load")); };
+  document.head.append(s);
+});
+async function loadTracker() {
+  await Promise.all([window.Hands || loadScript(CDN.hands + "hands.js"), window.Camera || loadScript(CDN.camera + "camera_utils.js")]);
+  if (!detector) {
+    const d = new window.Hands({ locateFile: f => CDN.hands + f });
+    d.setOptions({
+      maxNumHands: 2, selfieMode: false,
+      modelComplexity: matchMedia("(pointer: coarse)").matches ? 0 : 1, // lighter model on phones
+      minDetectionConfidence: 0.6, minTrackingConfidence: 0.55
+    });
+    d.onResults(onResults);
+    await d.initialize();
+    detector = d;
+  }
+}
+
+/* camera_utils opens the camera itself and answers a refusal with an English
+   alert(). So permission is asked here, where it can be explained in Hebrew,
+   and the approved stream is handed to Camera for its one getUserMedia call. */
+async function startCameraUtils(stream, onFrame) {
+  const md = navigator.mediaDevices, cam = new window.Camera(video, { onFrame, width: 1280, height: 720 });
+  md.getUserMedia = async () => stream;
+  try { await cam.start(); } finally { delete md.getUserMedia; }
+  return cam;
+}
+
+const ERRORS = {
+  NotAllowedError: "הגישה למצלמה נחסמה. לחץ על סמל המצלמה או המנעול בשורת הכתובת, אשר גישה, ונסה שוב. אפשר גם לנגן בלי מצלמה.",
+  NotFoundError: "לא נמצאה מצלמה במכשיר. חבר מצלמה ונסה שוב, או נגן בלי מצלמה.",
+  NotReadableError: "המצלמה תפוסה על ידי אפליקציה אחרת. סגור אותה ונסה שוב.",
+  insecure: "הדפדפן חוסם את המצלמה בכתובת הזאת. פתח את הדף דרך https או localhost, או נגן בלי מצלמה.",
+  load: "זיהוי הידיים לא נטען. בדוק את החיבור לאינטרנט ונסה שוב, או נגן בלי מצלמה.",
+  ended: "המצלמה נותקה. חבר אותה מחדש והפעל שוב."
+};
+ERRORS.SecurityError = ERRORS.PermissionDeniedError = ERRORS.NotAllowedError;
+ERRORS.OverconstrainedError = ERRORS.NotFoundError;
+ERRORS.AbortError = ERRORS.NotReadableError;
+function showError(key) { $("error").textContent = ERRORS[key] || ERRORS.load; $("error").hidden = false; }
+function setBusy(text) {
+  const b = $("btn-start");
+  b.setAttribute("aria-busy", text ? "true" : "false");
+  b.textContent = text || "הפעל מצלמה וצליל";
+}
+
+async function startCamera() {
+  if ($("btn-start").getAttribute("aria-busy") === "true") return;
+  synth.unlock();
+  $("error").hidden = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showError("insecure");
+  const mine = ++session;
+  let stream = null;
+  const tracker = loadTracker(); tracker.catch(() => {}); // download while the permission prompt is open
+  try {
+    setBusy("ממתין לאישור המצלמה…");
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+    if (mine !== session) return stream.getTracks().forEach(t => t.stop());
+    setBusy("טוען זיהוי ידיים…");
+    await tracker;
+    if (mine !== session) return stream.getTracks().forEach(t => t.stop());
+    stream.getVideoTracks()[0].addEventListener("ended", () => { if (mine === session) { stopCamera(); showError("ended"); } });
+    Object.assign(track, { ms: 0, fps: 0, last: 0, ready: false, tipAt: 0 });
+    enter("camera");
+    log("camera on, video stays on this device", "k-sys");
+    camera = await startCameraUtils(stream, async () => {
+      if (mine !== session || mode !== "camera") return; // camera_utils keeps its loop alive after stop()
+      track.sentAt = performance.now();
+      try {
+        await detector.send({ image: video });
+        // the face is only needed for the skull, and every other frame is enough
+        if (face.net && (tool === "xray" || user.frames.length) && ++face.turn % 2 === 0 && mine === session) await face.net.send({ image: video });
+      }
+      catch (e) { console.error(e); if (mine === session) { stopCamera(); showError("load"); } }
+    });
+  } catch (e) {
+    console.warn(e);
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (mine !== session) return;
+    if (mode === "camera") enter("intro");
+    showError(ERRORS[e && e.name] ? e.name : "load");
+  } finally { if (mine === session) setBusy(""); }
+}
+function stopCamera() {
+  session++;
+  if (camera) { camera.stop(); camera = null; }
+  if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  for (const h of hands) { dropPinch(user, h); h.lm = null; }
+  face.lm = null; room.ready = room.counting = false; user.windows.length = 0; // the room photo is not kept
+  setBusy("");
+  enter("intro");
+}
+
+/* =====================================================================
+   DEMO: mouse and touch
+   ===================================================================== */
+const pointers = new Map();
+const stagePoint = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / W, y: (e.clientY - r.top) / H }; };
+function pointerAgent(e) {
+  let p = pointers.get(e.pointerId);
+  if (!p) pointers.set(e.pointerId, p = { id: "p" + e.pointerId, pos: null, t: 0, pinched: false, anchor: null, point: null, kind: "string", path: [] });
+  return p;
+}
+canvas.addEventListener("pointerdown", e => {
+  if (mode !== "demo" || e.button !== 0) return;
+  e.preventDefault(); synth.unlock();
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  const p = pointerAgent(e);
+  p.pos = stagePoint(e); p.t = e.timeStamp;
+  log("pointer down -> pinch", "k-pinch");
+  // touch with all 8 strings up: every drag is a strum, so do not nag
+  if (e.pointerType === "touch" && user.strings.length >= MAX.string) { p.pinched = true; p.anchor = null; }
+  else beginPinch(user, p, p.pos);
+});
+canvas.addEventListener("pointermove", e => {
+  if (mode !== "demo") return;
+  const p = pointerAgent(e), q = stagePoint(e);
+  if (p.pos) {
+    const hits = sweep(user, p.id, 0, p.pos, q, (e.timeStamp - p.t) / 1000, performance.now());
+    // a finger on glass is always "down", so a drag that hits a string is a strum, not a new string
+    if (hits && p.anchor && e.pointerType === "touch") { p.anchor = null; syncHint(); }
+  }
+  p.pos = q; p.t = e.timeStamp;
+  if (p.pinched) movePinch(p, q);
+});
+canvas.addEventListener("pointerup", e => {
+  const p = pointers.get(e.pointerId);
+  if (p && p.pinched && mode === "demo") { movePinch(p, stagePoint(e)); releasePinch(user, p, GRACE_POINTER, performance.now()); }
+  if (e.pointerType !== "mouse") pointers.delete(e.pointerId);
+});
+canvas.addEventListener("pointercancel", e => {
+  const p = pointers.get(e.pointerId);
+  if (p) { dropPinch(user, p, "pointer lost -> string dropped"); pointers.delete(e.pointerId); }
+});
+canvas.addEventListener("pointerleave", e => { const p = pointers.get(e.pointerId); if (p && !p.pinched) pointers.delete(e.pointerId); });
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+/* =====================================================================
+   START SCREEN: a silent hand plays the instrument through the same code
+   ===================================================================== */
+const OPEN = [[0,0],[-.28,-.15],[-.52,-.38],[-.7,-.6],[-.85,-.8],[-.28,-.95],[-.34,-1.35],[-.37,-1.6],[-.39,-1.82],[-.03,-1],[-.03,-1.45],[-.03,-1.73],[-.03,-1.97],[.2,-.93],[.25,-1.34],[.28,-1.6],[.3,-1.82],[.42,-.8],[.52,-1.1],[.58,-1.3],[.63,-1.48]];
+const PINCHED = OPEN.map((p, i) => ({ 2:[-.5,-.42], 3:[-.64,-.7], 4:[-.68,-.98], 6:[-.5,-1.3], 7:[-.7,-1.22], 8:[-.72,-1.03], 10:[-.1,-1.44], 11:[-.16,-1.7], 12:[-.2,-1.92] }[i] || p));
+const POINTING = OPEN.map((p, i) => ({ 2:[-.42,-.42], 3:[-.34,-.66], 4:[-.14,-.72], 10:[-.05,-1.28], 11:[-.02,-1.02], 12:[0,-.84], 14:[.2,-1.2], 15:[.2,-.96], 16:[.18,-.8], 18:[.44,-1.02], 19:[.4,-.84], 20:[.36,-.7] }[i] || p));
+//             time  x    y   pinch point
+const SCORE = [[0,  .06,.34, 0,0],[.5, .06,.34, 1,0],[1.5,.92,.2, 1,0],[1.8,.92,.2, 0,0],
+               [2.5,.14,.6,  0,0],[2.8,.14,.6,  1,0],[3.7,.84,.5, 1,0],[4.0,.84,.5, 0,0],
+               [4.7,.24,.88, 0,0],[5.0,.24,.88, 1,0],[5.7,.74,.77,1,0],[6.0,.74,.77,0,0],
+               [6.8,.5, .06, 0,1],[7.3,.5, .06, 0,1],[7.8,.56,1.0,0,1],[8.5,.56,1.0,0,1],[9.0,.44,.06,0,1],[10.2,.44,.06,0,1],
+               // second act: an x-ray frame, and the same hand inside it
+               [11.0,.12,.04,0,0],[11.3,.12,.04,1,0],[12.3,.9,.98,1,0],[12.6,.9,.98,0,0],[13.8,.34,.5,0,0],[14.8,.3,.44,0,0],[16.2,.46,.56,0,0],[17.6,.28,.46,0,0],[18.6,.06,.34,0,0]];
+const LOOP = 18.6, ACT2 = 10.3;
+const show = { start: 0, lap: -1, fade: 1, frozen: false };
+function showBox() {
+  return W > 860 || W > H ? { x: W * 0.07, y: H * 0.2, w: W * (W > 860 ? 0.4 : 0.3), h: H * 0.6 } : { x: W * 0.1, y: H * 0.12, w: W * 0.64, h: H * 0.3 };
+}
+function ghostStep(sec, t) {
+  const lap = Math.floor(sec / LOOP), T = sec - lap * LOOP;
+  if (lap !== show.lap) { show.lap = lap; ghost.strings.length = ghost.frames.length = 0; }
+  show.fade = clamp(((T < ACT2 + 0.5 ? ACT2 + 0.5 : LOOP) - T) / 0.5, 0, 1);
+  if (T > ACT2 + 0.5) ghost.strings.length = 0;
+  ghostHand.next = T > ACT2 ? "xray" : "string";
+  let i = 0; while (i < SCORE.length - 2 && SCORE[i + 1][0] <= T) i++;
+  const a = SCORE[i], b = SCORE[i + 1];
+  let k = clamp((T - a[0]) / (b[0] - a[0]), 0, 1); k = k * k * (3 - 2 * k);
+  const [x, y, pinch, point] = [1, 2, 3, 4].map(n => mix(a[n], b[n], k));
+  const pose = OPEN.map((p, n) => [0, 1].map(c => p[c] + (PINCHED[n][c] - p[c]) * pinch + (POINTING[n][c] - p[c]) * point));
+  const tip = [0, 1].map(c => mix((pose[4][c] + pose[8][c]) / 2, pose[8][c], point));
+  const box = showBox(), size = Math.min(box.w * 0.24, box.h * 0.34);
+  const raw = pose.map(p => ({ x: (box.x + x * box.w + (p[0] - tip[0]) * size) / W, y: (box.y + y * box.h + (p[1] - tip[1]) * size) / H }));
+  updateHand(ghost, ghostHand, raw, t, point > 0.9 ? [8] : []);
+}
+function resetShow() { ghost.strings.length = ghost.frames.length = ghost.sparks.length = 0; Object.assign(ghostHand, makeHand("g0")); show.start = 0; show.lap = -1; show.frozen = false; }
+
+/* =====================================================================
+   DRAWING: runs on every animation frame, independent of tracking rate
+   ===================================================================== */
+const SEG = 36, px = new Float32Array(SEG + 1), py = new Float32Array(SEG + 1);
+function shapeString(str, t) {
+  const ax = str.a.x * W, ay = str.a.y * H, dx = str.b.x * W - ax, dy = str.b.y * H - ay, len = Math.hypot(dx, dy) || 1;
+  const v = str.vib, age = v ? t - v.t : 1e9;
+  let amp = 0;
+  if (v && age >= 0 && age < 480) amp = Math.min(S * (0.012 + 0.03 * v.vel), len * 0.13) * Math.exp(-age / 95) * v.side; // ~4% left at 300ms
+  const su = v ? Math.max(Math.sin(Math.PI * v.u), 0.35) : 1, w = age * 0.001 * 6.283 * 11;
+  for (let i = 0; i <= SEG; i++) {
+    const s = i / SEG; let d = 0;
+    if (amp) for (let n = 1; n <= 3; n++) d += Math.sin(n * Math.PI * s) * Math.sin(n * Math.PI * v.u) / (n * su) * Math.cos(w * n);
+    d *= amp;
+    px[i] = ax + dx * s - dy / len * d; py[i] = ay + dy * s + dx / len * d;
+  }
+  return amp;
+}
+function tracePath() { ctx.beginPath(); ctx.moveTo(px[0], py[0]); for (let i = 1; i <= SEG; i++) ctx.lineTo(px[i], py[i]); }
+function stroke(color, width, alpha) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.globalAlpha = alpha; ctx.stroke(); }
+
+function drawLabel(text, x, y, alpha) {
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = alpha; ctx.direction = "ltr"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.font = "700 " + (W < 600 ? 14 : 17) + "px " + "ui-monospace, Menlo, Consolas, monospace";
+  ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.strokeText(text, x, y);
+  ctx.fillStyle = "#fff"; ctx.fillText(text, x, y);
+}
+function drawRing(x, y, color, alpha, heat) {
+  ctx.beginPath(); ctx.arc(x, y, 5 + heat * 2, 0, 6.284);
+  ctx.shadowColor = color; ctx.shadowBlur = 14 * DPR; stroke("#ffffff", 2, alpha); ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.arc(x, y, 9 + heat * 5, 0, 6.284); stroke(color, 1.6, alpha * 0.6);
+}
+function drawString(str, t, alpha) {
+  const heat = str.vib ? Math.exp(-Math.max(t - str.vib.t, 0) / 260) * str.vib.vel : 0;
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = ctx.lineJoin = "round";
+  // thin after-images of where the string just was
+  if (str.vib && t - str.vib.t < 420) for (let k = 3; k >= 1; k--) {
+    if (shapeString(str, t - k * 21)) { tracePath(); stroke("#ffffff", 1, alpha * (0.6 - k * 0.13)); }
+  }
+  shapeString(str, t); tracePath();
+  ctx.shadowColor = str.color;
+  ctx.shadowBlur = (34 + heat * 26) * DPR; stroke(str.color, 6 + heat * 4, alpha * 0.55);
+  ctx.shadowBlur = (11 + heat * 8) * DPR; stroke(str.color, 5, alpha * 0.8);
+  ctx.shadowBlur = 0;
+  stroke("#ffffff", 2.2, alpha);
+  drawRing(str.a.x * W, str.a.y * H, str.color, alpha, heat);
+  drawRing(str.b.x * W, str.b.y * H, str.color, alpha, heat);
+  drawLabel(noteName(str.midi), (str.a.x + str.b.x) / 2 * W, (str.a.y + str.b.y) / 2 * H - 16 - heat * 8, alpha * (0.6 + 0.4 * Math.min(heat * 2, 1)));
+}
+function drawPreview(world, agent, t, alpha) {
+  if (!agent.pinched || !agent.anchor) return;
+  if (agent.kind !== "string") return drawOutline(agent, t, alpha);
+  const a = agent.anchor, b = agent.point, color = nextColor(world), long = pxDist(a, b) / S >= MIN_LEN;
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(a.x * W, a.y * H); ctx.lineTo(b.x * W, b.y * H);
+  ctx.setLineDash([9, 11]); ctx.lineDashOffset = -t * 0.03;
+  ctx.shadowColor = color; ctx.shadowBlur = 12 * DPR; stroke(color, 3, alpha * (long ? 0.95 : 0.4)); ctx.shadowBlur = 0;
+  ctx.setLineDash([]);
+  drawRing(a.x * W, a.y * H, color, alpha, 0);
+  drawRing(b.x * W, b.y * H, color, alpha, 0.5);
+  if (long) drawLabel(noteName(noteFor(a, b)), (a.x + b.x) / 2 * W, (a.y + b.y) / 2 * H - 16, alpha);
+}
+function drawOutline(agent, t, alpha) { // a window or x-ray frame while it is being pulled open
+  const win = agent.kind === "window", a = agent.anchor, b = agent.point;
+  ctx.globalCompositeOperation = "source-over"; ctx.lineCap = ctx.lineJoin = "round"; ctx.lineDashOffset = -t * 0.03;
+  if (win) {
+    ctx.beginPath(); agent.path.forEach((p, i) => i ? ctx.lineTo(p.x * W, p.y * H) : ctx.moveTo(p.x * W, p.y * H)); ctx.lineTo(b.x * W, b.y * H);
+    ctx.shadowColor = "#ffd23f"; ctx.shadowBlur = 8 * DPR; stroke("#ffd23f", 2.6, alpha); ctx.shadowBlur = 0;
+  }
+  const quad = win ? fitQuad([...agent.path, b]) : cornersToQuad(a, b);
+  if (quad) { traceQuad(quad); ctx.setLineDash([9, 9]); stroke(win ? "#5dffb0" : "#ffffff", 1.8, alpha * 0.85); ctx.setLineDash([]); }
+  drawRing(a.x * W, a.y * H, win ? "#ffd23f" : "#c9b6ff", alpha, 0); drawRing(b.x * W, b.y * H, win ? "#ffd23f" : "#c9b6ff", alpha, 0.5);
+}
+function drawSparks(world, t, dt) {
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  const drag = Math.exp(-dt * 4.5), list = world.sparks;
+  let keep = 0;
+  for (const p of list) {
+    const k = (t - p.t) / p.life;
+    if (k >= 1) continue;
+    p.vx *= drag; p.vy = p.vy * drag + S * 0.12 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    const sp = Math.hypot(p.vx, p.vy) || 1, l = 2 + Math.min(sp * 0.018, 6);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx / sp * l, p.y - p.vy / sp * l);
+    stroke(p.c, 1.8, 1 - k * k);
+    list[keep++] = p;
+  }
+  list.length = keep;
+}
+function drawSkeleton(lm, alpha) {
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = alpha; ctx.lineCap = "round";
+  const size = clamp(pxDist(lm[0], lm[9]) / 110, 0.7, 1.5);
+  ctx.beginPath();
+  for (const [i, j] of BONES) { ctx.moveTo(lm[i].x * W, lm[i].y * H); ctx.lineTo(lm[j].x * W, lm[j].y * H); }
+  ctx.strokeStyle = "#ff2a1f"; ctx.lineWidth = 2.2 * size; ctx.stroke();
+  ctx.beginPath();
+  for (const p of lm) { const x = p.x * W, y = p.y * H, r = 4.2 * size; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 6.284); }
+  ctx.fillStyle = "#7dff4a"; ctx.fill();
+}
+
+/* ---------- invisibility window ---------- */
+function traceQuad(q) { ctx.beginPath(); q.forEach((p, i) => i ? ctx.lineTo(p.x * W, p.y * H) : ctx.moveTo(p.x * W, p.y * H)); ctx.closePath(); }
+function drawWindow(win, t) {
+  if (!room.ready) return;
+  const vw = room.shot.width, vh = room.shot.height, k = Math.max(W / vw, H / vh);
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  ctx.save(); traceQuad(win.quad); ctx.clip();
+  ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(room.shot, (W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k); ctx.restore();
+  ctx.fillStyle = "#000"; ctx.globalAlpha = clamp(1 - 0.7 * room.gain, 0, 1); ctx.fillRect(0, 0, W, H); // same dimming as #shade, times exposure
+  ctx.restore();
+  const flash = Math.exp(-(t - win.t) / 250);
+  ctx.lineJoin = "miter"; traceQuad(win.quad); ctx.shadowColor = "#5dffb0"; ctx.shadowBlur = (6 + 30 * flash) * DPR; stroke("#5dffb0", 1.6 + 3 * flash, 0.9); ctx.shadowBlur = 0;
+  drawCorners(win.quad, "#ffffff", 14, 3);
+}
+function drawCorners(q, color, arm, width) {
+  ctx.lineCap = "butt"; ctx.lineJoin = "miter"; ctx.beginPath();
+  q.forEach((p, i) => {
+    const ends = [q[(i + q.length - 1) % q.length], q[(i + 1) % q.length]].map(o => { const k = Math.min(arm / (pxDist(o, p) || 1), 0.4); return [mix(p.x, o.x, k) * W, mix(p.y, o.y, k) * H]; });
+    ctx.moveTo(...ends[0]); ctx.lineTo(p.x * W, p.y * H); ctx.lineTo(...ends[1]);
+  });
+  stroke(color, width, 1);
+}
+
+/* ---------- x-ray: bones of the hand, built from the 21 landmarks ---------- */
+function boneShape(out, ax, ay, bx, by, w0, wm, w1) {
+  const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+  const P = (s, w) => [ax + dx * s - uy * w, ay + dy * s + ux * w];
+  const path = new Path2D(), M = (s, w) => path.moveTo(...P(s, w)), Q = (s, w, s2, w2) => path.quadraticCurveTo(...P(s, w), ...P(s2, w2));
+  M(0.05, w0 * 0.55); Q(0.06, w0 * 1.1, 0.15, w0 * 0.9); Q(0.25, wm, 0.5, wm); Q(0.76, wm, 0.86, w1 * 0.9); Q(0.95, w1 * 1.15, 0.96, w1 * 0.5);
+  Q(0.93, 0, 0.96, -w1 * 0.5); Q(0.95, -w1 * 1.15, 0.86, -w1 * 0.9); Q(0.76, -wm, 0.5, -wm); Q(0.25, -wm, 0.15, -w0 * 0.9); Q(0.06, -w0 * 1.1, 0.05, -w0 * 0.55); Q(0.08, 0, 0.05, w0 * 0.55);
+  path.closePath();
+  const w = Math.max(w0, w1), g = ctx.createLinearGradient(ax - uy * w, ay + ux * w, ax + uy * w, ay - ux * w); // dense walls, hollow middle
+  g.addColorStop(0, "rgba(240,232,255,.85)"); g.addColorStop(0.5, "rgba(158,138,214,.34)"); g.addColorStop(1, "rgba(240,232,255,.85)");
+  ctx.fillStyle = g; ctx.fill(path); out.edges.addPath(path);
+  for (const k of [-0.35, 0.1, 0.45]) { out.grain.moveTo(...P(0.2, wm * k)); out.grain.lineTo(...P(0.8, wm * k * 0.8)); }
+}
+function drawHandBones(lm) {
+  const q = lm.map(p => [p.x * W, p.y * H]), palm = Math.max(Math.hypot(q[9][0] - q[0][0], q[9][1] - q[0][1]), 1.2 * Math.hypot(q[17][0] - q[5][0], q[17][1] - q[5][1]), 10);
+  let ux = (q[9][0] - q[0][0]), uy = (q[9][1] - q[0][1]); const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+  const sx = q[17][0] - q[5][0], sy = q[17][1] - q[5][1], side = sx * -uy + sy * ux >= 0 ? 1 : -1, vx = -uy * side, vy = ux * side; // v points at the little finger
+  const at = (along, across) => [q[0][0] + ux * along * ul + vx * across * palm, q[0][1] + uy * along * ul + vy * across * palm];
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = ctx.lineJoin = "round"; ctx.globalAlpha = 1;
+  // soft tissue: one stroke call, so overlapping fingers do not add up
+  ctx.beginPath();
+  for (const f of [[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]]) f.forEach((i, n) => n ? ctx.lineTo(...q[i]) : ctx.moveTo(...q[i]));
+  for (const i of [0, 1, 5, 9, 13, 17]) ctx[i ? "lineTo" : "moveTo"](...q[i]); ctx.closePath();
+  for (const i of [9, 13]) { ctx.moveTo(...q[0]); ctx.lineTo(...q[i]); } // fills the palm
+  ctx.moveTo(...q[1]); ctx.lineTo(...at(0.6, 0)); ctx.moveTo(...q[0]); ctx.lineTo(...at(-1, 0));
+  stroke("#8c6cc8", palm * 0.23, 0.2); ctx.globalAlpha = 1;
+
+  const out = { edges: new Path2D(), grain: new Path2D() }, B = (a, b, w0, wm, w1) => boneShape(out, a[0], a[1], b[0], b[1], w0 * palm, wm * palm, w1 * palm);
+  B(at(-1.3, -0.1), at(-0.03, -0.1), 0.07, 0.06, 0.115); B(at(-1.3, 0.12), at(-0.05, 0.13), 0.06, 0.045, 0.065); // radius, ulna
+  const lat = { 5: -0.13, 9: -0.03, 13: 0.07, 17: 0.15 };
+  for (const m of [5, 9, 13, 17]) B(at(0.3, lat[m]), q[m], 0.06, 0.036, 0.062);
+  B([mix(q[0][0], q[1][0], 0.75), mix(q[0][1], q[1][1], 0.75)], q[2], 0.06, 0.042, 0.062);
+  B(q[2], q[3], 0.056, 0.036, 0.048); B(q[3], q[4], 0.048, 0.026, 0.034);
+  for (const m of [5, 9, 13, 17]) { const k = m === 17 ? 0.85 : 1; B(q[m], q[m + 1], 0.056 * k, 0.034 * k, 0.046 * k); B(q[m + 1], q[m + 2], 0.046 * k, 0.029 * k, 0.038 * k); B(q[m + 2], q[m + 3], 0.038 * k, 0.019 * k, 0.027 * k); }
+  // eight carpal bones in two rows
+  const carpals = new Path2D();
+  for (const [a, c, r, e] of [[.07,-.15,.07,.75],[.06,-.03,.062,.9],[.08,.09,.055,.85],[.1,.17,.035,1],[.19,-.2,.055,.9],[.22,-.1,.045,.9],[.2,.0,.065,.75],[.21,.11,.058,.85]]) {
+    const [x, y] = at(a, c), ph = Math.atan2(uy, ux) + c * 3; carpals.moveTo(x + Math.cos(ph) * r * palm, y + Math.sin(ph) * r * palm); carpals.ellipse(x, y, r * palm, r * e * palm, ph, 0, 6.284);
+  }
+  ctx.fillStyle = "rgba(206,190,250,.42)"; ctx.fill(carpals); out.edges.addPath(carpals);
+  glowLines(out.edges, clamp(palm / 120, 0.7, 1.7));
+  ctx.strokeStyle = "#e9dfff"; ctx.lineWidth = 0.7; ctx.globalAlpha = 0.4; ctx.stroke(out.grain);
+}
+function glowLines(path, w) {
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = ctx.lineJoin = "round";
+  ctx.shadowColor = "#b9a0ff"; ctx.shadowBlur = 12 * DPR; ctx.strokeStyle = "#c9b6ff"; ctx.lineWidth = 2.6 * w; ctx.globalAlpha = 0.55; ctx.stroke(path); ctx.shadowBlur = 0;
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.1 * w; ctx.globalAlpha = 0.92; ctx.stroke(path);
+}
+
+/* ---------- x-ray: skull ----------
+   Drawn once on MediaPipe's canonical face (cm, y up) and carried onto the live
+   face by a thin-plate spline. The canonical side never changes, so every skull
+   point becomes a fixed weighting of landmarks. Cranium and jaw are separate
+   warps: open your mouth and the jaw drops. */
+const UPPER = { 10:[0,8.26],151:[0,6.55],9:[0,4.89],168:[0,3.27],6:[0,2.47],2:[0,-2.09],33:[-4.45,2.66],133:[-1.86,2.59],362:[1.86,2.59],263:[4.45,2.66],234:[-7.66,.67],454:[7.66,.67],127:[-7.74,2.36],356:[7.74,2.36],54:[-6.28,6.62],284:[6.28,6.62],103:[-5.13,7.49],332:[5.13,7.49],93:[-7.54,-1.05],323:[7.54,-1.05],50:[-4.77,-.7],280:[4.77,-.7],98:[-1.41,-1.71],327:[1.41,-1.71] };
+const LOWER = { 152:[0,-9.4],200:[0,-6.99],17:[0,-5.37],234:[-7.66,.67],454:[7.66,.67],132:[-7.27,-2.89],361:[7.27,-2.89],172:[-5.94,-6.22],397:[5.94,-6.22],136:[-5.09,-7.18],365:[5.09,-7.18],150:[-4.07,-7.99],379:[4.07,-7.99],148:[-1.29,-9.3],377:[1.29,-9.3] };
+// the face mesh stops at the hairline; these carry the warp up over the crown (landmark + k * (10 - 2))
+const CROWN = [[10, .38, 0, 12.19], [103, .32, -5.13, 10.8], [332, .32, 5.13, 10.8]];
+
+function makeWarp(controls, crown) {
+  const src = [...Object.entries(controls).map(([i, c]) => ({ i: +i, k: 0, c })), ...crown.map(([i, k, x, y]) => ({ i, k, c: [x, y] }))];
+  const N = src.length, n = N + 3, phi = (a, b) => { const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; return d ? 0.5 * d * Math.log(d) : 0; };
+  const m = Array.from({ length: n }, (_, r) => Array.from({ length: 2 * n }, (_, c) => {
+    if (c >= n) return c - n === r ? 1 : 0;
+    if (r < N && c < N) return phi(src[r].c, src[c].c) + (r === c ? 1.5 : 0); // slight smoothing: bone does not follow every twitch
+    if (r >= N && c >= N) return 0;
+    const j = Math.max(r, c) - N, o = src[Math.min(r, c)].c; return j ? o[j - 1] : 1;
+  }));
+  for (let c = 0; c < n; c++) { // Gauss-Jordan
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+    [m[c], m[p]] = [m[p], m[c]];
+    const d = m[c][c]; for (let k = 0; k < 2 * n; k++) m[c][k] /= d;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = m[r][c]; if (f) for (let k = 0; k < 2 * n; k++) m[r][k] -= f * m[c][k]; }
+  }
+  return {
+    weights(pt) { const b = [...src.map(o => phi(pt, o.c)), 1, pt[0], pt[1]], w = new Float32Array(N); for (let j = 0; j < N; j++) for (let r = 0; r < n; r++) w[j] += b[r] * m[r][n + j]; return w; },
+    targets(lm) { const a = lm[10], b = lm[2]; return src.map(o => [(lm[o.i].x + o.k * (a.x - b.x)) * W, (lm[o.i].y + o.k * (a.y - b.y)) * H]); }
+  };
+}
+function curve(pts, closed) { // Catmull-Rom through the given points
+  const n = pts.length, out = [], g = i => closed ? pts[(i + n) % n] : pts[clamp(i, 0, n - 1)];
+  for (let i = 0; i < (closed ? n : n - 1); i++) for (let k = 0; k < 6; k++) {
+    const t = k / 6, [a, b, c, d] = [g(i - 1), g(i), g(i + 1), g(i + 2)];
+    out.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t)));
+  }
+  if (!closed) out.push(pts[n - 1]);
+  return out;
+}
+const skull = (() => {
+  const warps = { up: makeWarp(UPPER, CROWN), jaw: makeWarp(LOWER, []) }, parts = [];
+  const flip = pts => pts.map(([x, y]) => [-x, y]);
+  const add = (role, part, pts, closed) => parts.push({ role, part, closed, w: pts.map(p => warps[part].weights(p)) });
+  const both = (role, part, pts, closed, smooth = true) => { for (const p of [pts, flip(pts)]) add(role, part, smooth ? curve(p, closed) : p, closed); };
+  const whole = half => [...half, ...flip(half).reverse()]; // right half top to bottom, then back up the left
+  // --- solid shapes
+  const cran = [[0,11.7],[2.6,11.4],[4.9,10.4],[6.6,8.6],[7.35,6.3],[7.3,4.2],[6.7,2.6],[6.9,1.2],[6.3,-.5],[5.1,-1.9],[3.7,-2.5],[3.1,-3.5],[1.2,-3.75]];
+  add("body", "up", curve(whole(cran), true), true);
+  const jaw = [[.9,-5.5],[2.7,-5.2],[4.1,-4.3],[5.2,-2.8],[5.7,-.9],[6.3,-1.6],[7,.1],[7.15,-1.2],[6.75,-3.6],[6.1,-5.7],[4.7,-7.3],[2.9,-8.5],[1.1,-9]];
+  add("body", "jaw", curve(whole(jaw), true), true);
+  // --- hollows
+  const orbit = [[1.25,2.7],[1.75,3.75],[3.1,4.15],[4.6,3.75],[5.25,2.6],[4.95,1.25],[3.7,.45],[2.3,.7],[1.45,1.6]];
+  both("hole", "up", orbit, true);
+  both("hole", "up", [[.12,.95],[.62,.45],[1,-.6],[1.35,-1.55],[1.1,-2.15],[.5,-2.1],[.14,-1.8]], true);
+  both("hole", "up", [[5.5,-1],[6.5,-.35],[7,.05],[6.5,-1.1],[5.7,-1.7]], true); // under the cheekbone
+  // --- lines
+  both("line", "up", orbit.map(([x, y]) => [3.2 + (x - 3.2) * 1.17, 2.3 + (y - 2.3) * 1.18]), true);
+  both("line", "up", [[.5,4.3],[1.6,4.95],[3.3,5.15],[5.1,4.6],[6.1,3.3]]);
+  both("line", "up", [[5.7,3.1],[6.2,4.6],[6.3,6.2],[5.7,8],[4.7,9.3]]);
+  both("line", "up", [[5.6,1.1],[6.2,.9],[7,.9],[7.35,.35],[7,-.1],[6.1,-.3],[5.3,-.9],[4.3,-1.7],[3.5,-2]]);
+  both("line", "up", [[.5,3.4],[.42,2.2],[.7,1],[1.1,.1],[1.5,-.9],[1.7,-1.9]]);
+  both("line", "up", [[1.8,.4],[2.3,-.5],[2.4,-1.6],[2.9,-2.7]]);
+  both("fine", "up", [[2.2,1.9],[2.9,2.5],[3.7,2.8]]); both("fine", "up", [[2.3,1.6],[3.3,1.5],[4.2,1.2]]); both("fine", "up", [[1.9,2.9],[2.6,3.3],[3.5,3.4]]);
+  both("fine", "up", [[.3,-.3],[.7,-.7],[.4,-1.1]]); both("fine", "up", [[.3,-1.2],[.9,-1.4],[.5,-1.8]]);
+  add("line", "up", [[0,.9],[.06,-.4],[-.05,-1.3],[0,-2.3]]);
+  const suture = []; for (let i = 0; i <= 44; i++) { const a = i / 44 * 2 - 1; suture.push([a * 6.5, 10.3 - 2.6 * a * a + (i % 2 ? .13 : -.13) * (1 + (i * 7 % 5) / 4)]); }
+  add("fine", "up", suture); add("fine", "up", [[0,10.3],[.1,9.6],[-.08,8.9],[.07,8.1],[-.05,7.3],[0,6.4]]);
+  for (const k of [.9, .8]) add("faint", "up", curve(whole(cran.slice(0, 7).map(([x, y]) => [x * k, 3.4 + (y - 3.4) * (k + .03)])), false));
+  both("line", "jaw", [[6.5,-.9],[6.2,-3],[5.4,-5],[4.2,-6.6],[2.6,-7.8]]);
+  both("fine", "jaw", [[1.9,-8.2],[1.3,-7.5],[.5,-7.2],[0,-7.4]]); both("line", "jaw", [[2.5,-6.9],[2.7,-6.7],[2.9,-6.9],[2.7,-7.1]], true);
+  both("faint", "jaw", [[5.9,-2.4],[5,-4.6],[3.6,-6],[1.6,-6.6],[0,-6.7]]);
+  // --- teeth, each on a root
+  const row = (part, widths, gum, tip, dir) => {
+    let x = .03;
+    widths.forEach((w, i) => {
+      const a = x + .03, b = x + w - .03, lift = x * x * .035, g = gum + dir * lift * 1.5, e = tip + dir * lift, c = (a + b) / 2, d = i === 2 ? -dir * .1 : 0; x += w;
+      both("tooth", part, [[a + .05, g], [a, mix(g, e, .55)], [a + .03, e + d + dir * .07], [c, e + d], [b - .03, e + d + dir * .07], [b, mix(g, e, .55)], [b - .05, g], [c, g + dir * .14]], true, false);
+      both("fine", part, [[a + .08, g + dir * .1], [c, g + dir * (i === 2 ? 1.15 : .85)], [b - .08, g + dir * .1]], false, false);
+    });
+  };
+  row("up", [.8,.62,.66,.52,.48,.42,.3], -3.35, -4.32, 1);
+  row("jaw", [.52,.55,.62,.55,.52,.48,.36], -5.35, -4.42, -1);
+
+  const STYLE = { body: { fill: "rgba(150,126,214,.25)", line: 1.25 }, hole: { dark: "rgba(8,4,22,.66)", line: 1.1 }, line: { line: .85 }, tooth: { fill: "rgba(226,214,255,.62)", line: .7 }, fine: { thin: .5 }, faint: { thin: .24 } };
+  return function draw(lm) {
+    const to = { up: warps.up.targets(lm), jaw: warps.jaw.targets(lm) }, size = clamp(pxDist(lm[234], lm[454]) / 240, 0.55, 1.6);
+    const edges = new Path2D(), thin = { fine: new Path2D(), faint: new Path2D() };
+    for (const p of parts) {
+      const path = new Path2D(), T = to[p.part];
+      for (let i = 0; i < p.w.length; i++) { const w = p.w[i]; let x = 0, y = 0; for (let j = 0; j < w.length; j++) { x += w[j] * T[j][0]; y += w[j] * T[j][1]; } i ? path.lineTo(x, y) : path.moveTo(x, y); }
+      if (p.closed) path.closePath();
+      const st = STYLE[p.role]; ctx.globalAlpha = 1;
+      if (st.fill) { ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = st.fill; ctx.fill(path); }
+      if (st.dark) { ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = st.dark; ctx.fill(path); }
+      (st.thin ? thin[p.role] : edges).addPath(path);
+    }
+    glowLines(edges, size);
+    ctx.strokeStyle = "#e6dcff"; ctx.lineWidth = 0.9 * size;
+    for (const k of ["fine", "faint"]) { ctx.globalAlpha = STYLE[k].thin; ctx.stroke(thin[k]); }
+  };
+})();
+
+function drawFrame(world, f, n, t, alpha) {
+  const [a, , c] = f.quad, x = a.x * W, y = a.y * H, w = (c.x - a.x) * W, h = (c.y - a.y) * H;
+  const seen = world.ghost ? [ghostHand] : hands.filter(o => visible(o, t)), inside = lm => lm.some(p => p.x > a.x && p.x < c.x && p.y > a.y && p.y < c.y);
+  const bones = seen.filter(o => o.lm && inside(o.lm)), head = !world.ghost && faceSeen(t) && inside(face.lm);
+  ctx.save(); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = alpha;
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.fillStyle = "rgba(16,10,34,.58)"; ctx.fillRect(x, y, w, h);
+  if (alpha === 1) { if (head) skull(face.lm); for (const o of bones) drawHandBones(o.lm); }
+  ctx.restore();
+  ctx.globalCompositeOperation = "source-over"; ctx.beginPath(); ctx.rect(x, y, w, h); stroke("#ffffff", 1, 0.5 * alpha);
+  ctx.beginPath(); // ruler ticks
+  for (let i = 1, k = Math.floor(w / 12); i < k; i++) { const l = i % 5 ? 3 : 7, tx = x + i * w / k; ctx.moveTo(tx, y); ctx.lineTo(tx, y + l); ctx.moveTo(tx, y + h); ctx.lineTo(tx, y + h - l); }
+  stroke("#ffffff", 1, 0.4 * alpha);
+  ctx.globalAlpha = alpha; if (alpha === 1) drawCorners(f.quad, "#ffffff", 16, 2.6);
+  ctx.globalAlpha = 0.85 * alpha; ctx.direction = "ltr"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.font = "11px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = "#fff"; ctx.shadowColor = "#000"; ctx.shadowBlur = 4 * DPR;
+  ctx.fillText("x-ray " + n + "  " + Math.round(w) + "x" + Math.round(h) + (head ? "  skull" : "") + (bones.length ? "  hand " + bones.length : ""), x + 1, y > 26 ? y - 8 : y + h + 17);
+  ctx.shadowBlur = 0;
+}
+
+function outside(shapes, draw) {
+  if (!shapes.length) return draw();
+  ctx.save();
+  for (const s of shapes) { traceQuad(s.quad); ctx.rect(0, 0, W, H); ctx.clip("evenodd"); }
+  draw(); ctx.restore();
+}
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let lastFrame = 0, renderFps = 60;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const t = performance.now(), dt = clamp((now - lastFrame) / 1000, 0, 0.05);
+  if (now > lastFrame) renderFps = mix(renderFps, 1000 / (now - lastFrame), 0.05);
+  lastFrame = now;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  ctx.clearRect(0, 0, W, H);
+
+  if (mode === "intro") {
+    if (user.strings.length) { for (const s of user.strings) drawString(s, t, 0.3); return; } // kept while the camera is off
+    if (calm.matches) { // no self-running motion: show the finished moment as a still
+      if (!show.frozen) { show.frozen = true; for (let s = 0; s < 6.6; s += 0.033) ghostStep(s, s * 1000); }
+    } else {
+      if (!show.start) show.start = t;
+      ghostStep((t - show.start) / 1000, t);
+    }
+    ghost.frames.forEach((f, i) => drawFrame(ghost, f, i + 1, t, show.fade));
+    for (const s of ghost.strings) drawString(s, t, show.fade);
+    drawPreview(ghost, ghostHand, t, 1);
+    drawSparks(ghost, t, dt);
+    if (ghostHand.lm) outside(ghost.frames, () => drawSkeleton(ghostHand.lm, 1));
+    return;
+  }
+  expireHands(t);
+  if (mode === "camera") {
+    if (user.windows.length && room.ready) matchExposure(t);
+    for (const w of user.windows) drawWindow(w, t);
+    user.frames.forEach((f, i) => drawFrame(user, f, i + 1, t, 1));
+  }
+  for (const s of user.strings) drawString(s, t, 1);
+  for (const h of hands) drawPreview(user, h, t, 1);
+  for (const p of pointers.values()) drawPreview(user, p, t, 1);
+  drawSparks(user, t, dt);
+  // a hand behind a window is gone, skeleton included; inside an x-ray it has real bones
+  if (showSkeleton && mode === "camera") outside([...user.windows, ...user.frames], () => { for (const h of hands) if (visible(h, t)) drawSkeleton(h.lm, 1); });
+  updateHud(t);
+}
+
+/* =====================================================================
+   HUD, hints, buttons
+   ===================================================================== */
+let hudAt = 0;
+function updateHud(t) {
+  if (t - hudAt < 200) return;
+  hudAt = t;
+  const n = mode === "camera" ? hands.filter(h => visible(h, t)).length : 0;
+  $("hud-head").textContent = mode === "camera"
+    ? "live tracking \u00b7 " + Math.round(track.fps) + " fps \u00b7 " + Math.round(track.ms) + " ms"
+    : "demo, no camera \u00b7 " + Math.round(renderFps) + " fps";
+  $("hud-stats").textContent = "hands " + n + " \u00b7 points " + n * 21 + " \u00b7 face " + (mode === "camera" && faceSeen(t) ? 468 : "-") + " \u00b7 strings " + user.strings.length;
+}
+function log(text, kind) { // kind: css class, or a string color for plucks
+  const box = $("hud-log"), last = box.lastElementChild;
+  const el = kind === "k-tip" && last && last.className === "k-tip" ? last : box.appendChild(document.createElement("div"));
+  el.textContent = "> " + text;
+  if (kind[0] === "#") el.style.color = kind; else el.className = kind;
+  while (box.childElementCount > 9) box.firstElementChild.remove();
+}
+
+let noticeTimer = 0;
+function notify(text) { clearTimeout(noticeTimer); setHint(text); noticeTimer = setTimeout(() => { noticeTimer = 0; syncHint(); }, 3200); }
+function setHint(text) { const h = $("hint"); if (h.textContent !== text) h.textContent = text; h.hidden = !text; }
+function syncHint() {
+  if (mode === "intro") { clearTimeout(noticeTimer); noticeTimer = 0; return setHint(""); }
+  if (noticeTimer) return;
+  const cam = mode === "camera", making = [...hands, ...pointers.values()].some(a => a.pinched && a.anchor);
+  if (cam && !track.ready) return setHint("טוען זיהוי ידיים…");
+  if (room.counting) return setHint("");
+  if (cam && tool === "window") return setHint(!room.ready ? "" : making ? "שחרר כדי לקבע את החלון" : user.windows.length ? "" : "צבוט וצייר חלון באוויר");
+  if (cam && tool === "xray") return setHint(making ? "שחרר כדי לקבע את המסגרת" : user.frames.length ? "" : "צבוט ומתח מסגרת מפינה לפינה");
+  if (making) return setHint(everPlucked ? "" : "שחרר כדי לקבע אותו באוויר");
+  if (!user.strings.length) return setHint(cam ? "צבוט כדי ליצור מיתר" : "לחץ וגרור כדי ליצור מיתר");
+  setHint(everPlucked ? "" : cam ? "העבר אצבע דרכו כדי לפרוט" : matchMedia("(pointer: coarse)").matches ? "העבר אצבע דרכו כדי לפרוט" : "העבר את העכבר דרכו כדי לפרוט");
+}
+const made = () => [...user.strings, ...user.windows, ...user.frames];
+function syncUI() {
+  $("btn-clear").disabled = $("btn-undo").disabled = !made().length;
+  const win = mode === "camera" && tool === "window" && track.ready && !room.counting;
+  $("room").hidden = !(win && !room.ready); $("btn-reshoot").hidden = !(win && room.ready);
+  for (const b of document.querySelectorAll("#tools button")) { const on = b.dataset.tool === tool; b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; }
+  syncHint();
+}
+function pickTool(next) {
+  tool = next;
+  if (next === "xray") loadFace();
+  syncUI();
+}
+
+function enter(next) {
+  mode = next;
+  document.body.dataset.mode = next;
+  const playing = next !== "intro";
+  $("intro").hidden = playing; $("hud").hidden = $("dock").hidden = !playing;
+  $("tools").hidden = next !== "camera"; $("count").hidden = true;
+  if (next === "demo") tool = "string"; else if (next === "camera" && tool === "xray") loadFace();
+  $("btn-skel").hidden = next !== "camera";
+  $("stop-label").textContent = next === "camera" ? "עצור מצלמה" : "צא";
+  if (playing) { $("error").hidden = true; for (const s of user.strings) synth.prepare(s.midi); } else resetShow();
+  hudAt = 0; syncUI();
+}
+function silence(str) { if (str.voice) str.voice.gain.setTargetAtTime(0, synth.ac.currentTime, 0.04); }
+
+$("btn-start").onclick = startCamera;
+$("btn-demo").onclick = () => { session++; setBusy(""); synth.unlock(); $("hud-log").textContent = ""; enter("demo"); log("drag -> string, cross it -> pluck", "k-sys"); };
+$("btn-stop").onclick = () => {
+  if (mode === "camera") { stopCamera(); $("btn-start").focus(); }
+  else { for (const p of pointers.values()) dropPinch(user, p); pointers.clear(); enter("intro"); $("btn-demo").focus(); }
+};
+$("btn-clear").onclick = () => { user.strings.forEach(silence); user.strings.length = user.windows.length = user.frames.length = 0; log("clear -> nothing in the air", "k-sys"); syncUI(); };
+$("btn-undo").onclick = () => {
+  const last = made().reduce((a, b) => !a || b.seq > a.seq ? b : a, null);
+  for (const kind of Object.keys(MAX)) {
+    const list = listOf(user, kind), i = list.indexOf(last);
+    if (last && i >= 0) { silence(last); list.splice(i, 1); log("undo -> " + NAMED[kind] + " #" + (i + 1) + " removed", "k-sys"); }
+  }
+  syncUI();
+};
+$("btn-shoot").onclick = $("btn-reshoot").onclick = shootRoom;
+$("tools").onclick = e => { const b = e.target.closest("button"); if (b) pickTool(b.dataset.tool); };
+$("tools").onkeydown = e => { // radio group: arrows move the choice (right to left)
+  const d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key], list = [...document.querySelectorAll("#tools button")];
+  if (!d) return;
+  e.preventDefault(); const b = list[(list.findIndex(x => x.dataset.tool === tool) + d + 3) % 3]; pickTool(b.dataset.tool); b.focus();
+};
+$("btn-mute").onclick = e => {
+  synth.setMuted(!synth.muted);
+  e.currentTarget.setAttribute("aria-pressed", synth.muted);
+  log(synth.muted ? "sound off" : "sound on", "k-sys");
+};
+$("btn-skel").onclick = e => { showSkeleton = !showSkeleton; e.currentTarget.setAttribute("aria-pressed", !showSkeleton); };
+
+function resize() {
+  W = Math.max(window.innerWidth, 1); H = Math.max(window.innerHeight, 1); S = Math.sqrt(W * H);
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  if (mode === "intro") resetShow();
+}
+addEventListener("resize", resize);
+// phones suspend audio when the tab is hidden
+document.addEventListener("visibilitychange", () => { if (!document.hidden && mode !== "intro" && synth.ac) synth.ac.resume().catch(() => {}); });
+resize(); enter("intro"); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
